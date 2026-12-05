@@ -339,6 +339,27 @@ end
 local function chuchote(texte, de)
     CompagnieMessages:GetScript("OnEvent")(CompagnieMessages, "CHAT_MSG_ADDON", "Compagnie", texte, "WHISPER", de or "Léo Lame")
 end
+test("aiguillage : un verbe de Membres chuchoté ou inconnu est ignoré ; au-delà de 60 messages/min, l'expéditeur n'est plus écouté", function()
+    CompagnieDB.compagnie = nil
+    local ZED = "Player-1-0000ZED0" -- à lui seul : son débit compté ne gêne pas les autres tests
+    ecouler(61) -- l'horloge du simulateur est figée : les messages de Léo des tests précédents comptent dans sa minute
+    avecGroupe({ { LEO, "Léo", "Lame" }, { ZED, "Zed", "Roc" } }, false, function(envoyes)
+        chuchote("P;pc;" .. LEO .. "," .. moi().guid)
+        assertNil(StaticPopup_Visible("COMPAGNIE_PROPOSITION"), "une proposition chuchotée : ignorée")
+        for _ = 1, 60 do recu("Z;inconnu", "Zed Roc") end
+        assertEquals(0, #envoyes, "un verbe inconnu : rien ne répond")
+        -- (une proposition acceptée d'un test précédent peut rester : écoutée, elle s'afficherait ou serait refusée d'office)
+        recu("P;pz;" .. ZED .. "," .. moi().guid, "Zed Roc")
+        assertNil(StaticPopup_Visible("COMPAGNIE_PROPOSITION"), "le 61e message de la minute : ignoré")
+        assertEquals(0, #envoyes, "le 61e message de la minute : pas même refusé")
+        recu("P;pl;" .. LEO .. "," .. moi().guid)
+        local _, popup = StaticPopup_Visible("COMPAGNIE_PROPOSITION")
+        assertTrue(popup ~= nil or #envoyes > 0, "Léo, lui, est écouté")
+        if popup then popup.button2:Click() end
+        assertTrue(envoyes[#envoyes].texte:find("^R;pl") ~= nil, envoyes[#envoyes].texte)
+    end)
+end)
+
 -- Le texte du suivi : ses lignes affichées (une par quête), dans l'ordre.
 local function suivi()
     local t = {}

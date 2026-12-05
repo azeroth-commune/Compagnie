@@ -47,7 +47,7 @@
 -- octets) et « D;idCompagnie;version » (demande d'état, avec ma version : celles d'avant 0.1.0-beta9 l'ignorent et
 -- n'envoient pas la leur). L'expéditeur (de) est le GUID que Compagnie.lua tient du serveur.
 -- Donnée reçue entre membres (CONTEXT-MAP) : servie telle quelle, mais lue strictement (un champ mal formé et tout l'état
--- est rejeté ; rien n'est jamais exécuté ni interprété) et bornée (taille, nombre de morceaux, débit par expéditeur).
+-- est rejeté ; rien n'est jamais exécuté ni interprété) et bornée (taille, nombre de morceaux ; le débit par expéditeur : ns.tropDeMessages).
 local _, ns = ...
 local MAX_QUETES, MAX_OBJECTIFS, MAX_RENDUES, MAX_MORCEAUX, DEBIT = 60, 20, 300, 14, 60 -- DEBIT : messages / minute
 local MAX_ZONE = 48 -- octets : « Contreforts de Hautebrande » en fait 26
@@ -310,6 +310,16 @@ function ns.morceaux(id, corps, envoi)
   return t
 end
 
+-- Débit entrant, pour tous les messages de Compagnie (l'aiguillage de Compagnie.lua l'appelle avant tout verbe) : true
+-- si de (GUID) a dépassé DEBIT messages dans sa minute ; t = GetTime().
+function ns.tropDeMessages(e, de, t)
+  e.debit = e.debit or {}
+  local d = e.debit[de]
+  if not d or t - d.debut >= 60 then d = { debut = t, n = 0 }; e.debit[de] = d end
+  d.n = d.n + 1
+  return d.n > DEBIT
+end
+
 -- Un message E ou D reçu de de (GUID). e = { db = CompagnieDB, moi = mon GUID } ; io = { maj = fn(), demande = fn(de),
 -- maintenant = fn() -> secondes (GetTime : le débit), heure = fn() -> heure serveur (les dates des décisions),
 -- annoncer = fn(décisions à annoncer, voir ns.fusionner), zone = fn(zone de la Compagnie reçue, plus récente),
@@ -321,11 +331,6 @@ function ns.recevoirEtat(e, de, texte, io)
   -- Un invité (#23) qui a accepté écoute l'état de qui l'a invité : la liste qu'il porte le fait entrer.
   local invite = not c and p and p.invitation and p.accepte and p.id == id and p.de == de
   if de == e.moi or not (invite or c and c.id == id and ns.membre(c, de)) then return true end -- un non-membre : ignoré
-  e.debit = e.debit or {}
-  local d, t = e.debit[de], io.maintenant()
-  if not d or t - d.debut >= 60 then d = { debut = t, n = 0 }; e.debit[de] = d end
-  d.n = d.n + 1
-  if d.n > DEBIT then return true end
   if verbe == "D" then
     if reste ~= "" then ns.noterVersion(e, de, reste, io) end
     io.demande(de)

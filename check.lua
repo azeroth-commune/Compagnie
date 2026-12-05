@@ -1287,10 +1287,11 @@ assert(chezV.db.etats == nil or chezV.db.etats[L2] == nil, "rien de mal formé n
 -- Débit : un membre qui inonde est coupé (au-delà de 60 messages par minute), puis réécouté la minute suivante.
 chezV = compagnieDe(V2)
 recus.t = 5000
-for _ = 1, 61 do ns.recevoirEtat(chezV, L2, "D;id-1234567890", ioRecu()) end
+for _ = 1, 60 do assert(not ns.tropDeMessages(chezV, L2, 5000)) end
+assert(ns.tropDeMessages(chezV, L2, 5000), "au-delà du débit : ignoré")
+assert(not ns.tropDeMessages(chezV, V2, 5000), "un autre expéditeur a sa propre minute")
+assert(not ns.tropDeMessages(chezV, L2, 5061), "la minute suivante : écouté")
 local un = ns.morceaux("id-1234567890", ns.encoder(etat), 3)
-ns.recevoirEtat(chezV, L2, un[1], ioRecu())
-assert(chezV.db.etats == nil or chezV.db.etats[L2] == nil, "au-delà du débit : ignoré")
 recus.t = 5061
 ns.recevoirEtat(chezV, L2, un[1], ioRecu())
 assert(pareil(chezV.db.etats[L2], etat), "la minute suivante : écouté")
