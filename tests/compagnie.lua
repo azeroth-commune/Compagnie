@@ -12,12 +12,13 @@ local MIEN = "###%d+=[^#]+##$"
 
 local function moi() return { guid = UnitGUID("player"), nom = AzerothCommune.Personnage().nom } end
 
--- La base des quêtes du socle est fausse pendant tous les tests (les ids des tests, 1001…, sont de vraies quêtes de la
--- réserve, avec leurs chaînes) : vide, sauf le temps d'un avecBase.
-local baseTest, lireDuSocle = {}, AzerothCommune.Lire
-AzerothCommune.Lire = function(self, t, ...)
-    if t == "base des quêtes" then return baseTest, { provenance = "source externe" } end
-    return lireDuSocle(self, t, ...)
+-- Le socle est rempli par son adapter de test (tools/sim.sh, AzerothCommune#128). Sa base des quêtes est vide pendant tous
+-- les tests (les ids des tests, 1001…, sont de vraies quêtes de la réserve, avec leurs chaînes), sauf le temps d'un avecBase :
+-- chaque test commence sur un socle rempli sans quêtes.
+local AC = AzerothCommuneTest
+local testDuSim = test
+local function test(nom, f)
+    return testDuSim(nom, function(...) AC.remplir({ quetes = {} }); return f(...) end)
 end
 
 -- Les lignes affichées de la liste des membres, dans l'ordre : { nom, presence, retirer = bouton ou nil } ; sans les
@@ -1436,11 +1437,11 @@ end)
 ---------------------------------------------------------------------------------------------------
 -- Le bandeau d'abandon (#25) et la base des quêtes du socle (fausse, le temps d'un test).
 
--- La base des quêtes vaut base le temps de f.
+-- La base des quêtes vaut base le temps de f (remplie par l'adapter : une copie, que Compagnie ne doit pas modifier).
 local function avecBase(base, f)
-    baseTest = base
+    AC.remplir({ quetes = base })
     local ok, err = pcall(f)
-    baseTest = {}
+    AC.remplir({ quetes = {} })
     if not ok then error(err, 0) end
 end
 
@@ -1844,21 +1845,26 @@ test("fenêtres du socle (#31) : la Compagnie s'agrandit, colonne Membre extensi
     assertEquals("À faire", CompagnieAFaireFrame.entete.Text:GetText())
     assertEquals("Compagnie", CompagnieSuiviFrame.entete.Text:GetText())
     assertEquals(Minimap, select(2, CompagnieAFaireFrame:GetPoint(1)), "À faire : à gauche de la minicarte")
-    -- Glisser le suivi par une de ses lignes retient sa place (pas sa taille, qui suit le contenu).
-    AzerothCommuneDB.fenetres = AzerothCommuneDB.fenetres or {}
-    AzerothCommuneDB.fenetres.CompagnieSuiviFrame = nil
+    -- La place que le socle a retenue pour une fenêtre : celle d'une fenêtre du socle recréée sous ce nom (le global gardé),
+    -- son coin haut gauche ; nil sans place retenue (elle irait à sa place par défaut).
+    local function placeRetenue(nom)
+        local vraie = _G[nom]
+        local r = AzerothCommune.Fenetre(nom, nil, 10, 10, { cadre = false })
+        _G[nom] = vraie
+        r:Hide()
+        local point, rel, relPoint, x = r:GetPoint(1)
+        if point == "TOPLEFT" and rel == UIParent and relPoint == "BOTTOMLEFT" then return x end
+    end
+    -- Glisser le suivi par une de ses lignes retient sa place (le socle part sans place retenue : rempli à neuf).
+    assertNil(placeRetenue("CompagnieSuiviFrame"), "rien de retenu avant le glisser")
     CompagnieSuiviLigne1:GetScript("OnDragStop")(CompagnieSuiviLigne1)
-    local g = AzerothCommuneDB.fenetres.CompagnieSuiviFrame
-    assertTrue(g and g.x and g.y and not g.w, "place retenue, sans taille")
+    assertEquals(math.floor(CompagnieSuiviFrame:GetLeft() + 0.5), placeRetenue("CompagnieSuiviFrame"), "place retenue")
     -- Par son en-tête, la petite liste aussi.
-    AzerothCommuneDB.fenetres.CompagnieAFaireFrame = nil
+    assertNil(placeRetenue("CompagnieAFaireFrame"), "À faire : rien de retenu avant le glisser")
     local h = CompagnieAFaireFrame.entete
     h:GetScript("OnDragStart")(h, "LeftButton")
     h:GetScript("OnDragStop")(h)
-    g = AzerothCommuneDB.fenetres.CompagnieAFaireFrame
-    assertTrue(g and g.x and g.y and not g.w, "À faire : place retenue par l'en-tête")
-    AzerothCommuneDB.fenetres.CompagnieSuiviFrame = nil
-    AzerothCommuneDB.fenetres.CompagnieAFaireFrame = nil
+    assertEquals(math.floor(CompagnieAFaireFrame:GetLeft() + 0.5), placeRetenue("CompagnieAFaireFrame"), "À faire : place retenue par l'en-tête")
 end)
 
 ---------------------------------------------------------------------------------------------------
