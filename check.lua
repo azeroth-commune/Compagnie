@@ -1536,11 +1536,7 @@ print("Compagnie : états de la Compagnie OK")
 do
   setmetatable(_G, nil)
   UnitFactionGroup = function() return "Horde" end -- gardé par l'adapter (il ne pose que les bouchons absents)
-  -- Les sondes du socle disent dans le chat ce que ces bouchons n'ont pas (achat HV, courrier) : tues, comme dans son check.lua.
-  local dire = print
-  print = function() end
   local AC = dofile("AzerothCommune/tests/adaptateur/socle.lua")
-  print = dire
   AC.charger("QuetesReserve")
   local HORDE = assert(AzerothCommune.BaseDesQuetes(), "la réserve de la Horde")
   local ouvertes = {}
