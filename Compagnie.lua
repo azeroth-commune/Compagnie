@@ -13,6 +13,9 @@
 -- Mon journal est relu en direct par l'API, jamais sauvegardé ; le dernier état connu des autres est dans CompagnieDB.
 local _, ns = ...
 local AC = AzerothCommune
+-- La base des quêtes du socle (AC.BaseDesQuetes, lecture seule ; la poser y souscrit) : { [id] = { nom, zone, suites, … } },
+-- vide tant qu'elle manque.
+local function base() return AC.BaseDesQuetes() or {} end
 local PREFIXE, DELAI = "Compagnie", 60 -- délai de réponse à une proposition, en secondes
 local e = { db = {} } -- l'état de Membres.lua et d'Etats.lua ; db devient CompagnieDB au chargement
 -- connectes[GUID] = GetTime() de son dernier chuchotement, ou false (hors ligne) ; chuchotes[nom en minuscules] = GetTime()
@@ -160,7 +163,7 @@ end
 local function mesPrerequis()
   local zc = e.db.zoneCompagnie
   if not zc then return nil end
-  local q = (AC:Lire("base des quêtes")) or {}
+  local q = base()
   return { zone = zc.zone, manquants = ns.prerequisManquants(zc.zone, q, C_QuestLog.IsQuestFlaggedCompleted,
     select(3, UnitRace("player")), select(3, UnitClass("player")), ns.ecarteesEffectives(e.db.ecartees, q)) }
 end
@@ -172,7 +175,7 @@ local function mesRenduesZone()
   local zc = e.db.zoneCompagnie
   if not zc then return nil end
   local t = {}
-  for id in pairs(ns.quetesDeLaZone((AC:Lire("base des quêtes")) or {}, zc.zone)) do
+  for id in pairs(ns.quetesDeLaZone(base(), zc.zone)) do
     if C_QuestLog.IsQuestFlaggedCompleted(id) then t[id] = true end
   end
   return { zone = zc.zone, quetes = t }
@@ -400,8 +403,6 @@ local function membresDuJeu()
   end
   return liste, presents, unites
 end
--- La base des quêtes du socle (souscrite au chargement) : { [id] = { nom, zone, suites, … } }, vide tant qu'elle manque.
-local function base() return (AC:Lire("base des quêtes")) or {} end
 -- Le calcul de la Compagnie.
 -- Le texte d'un objectif qui manque (une quête que je n'ai pas : il ne part pas avec les états) : le jeu le donne aussi
 -- pour une quête hors de mon journal (relevé du 28/11 : GetQuestObjectives(92517), quête de l'autre membre seulement →
@@ -1792,7 +1793,6 @@ cadre:SetScript("OnEvent", function(_, ev, a1, texte, canal, expediteur)
       e.db, e.moi = CompagnieDB, moi()
       connectes, chuchotes = {}, {} -- la présence repart de zéro (en jeu, un /reload efface tout l'état Lua)
       accrocherAbandons()
-      AC:Souscrire("base des quêtes") -- la suite d'une quête (#25), les zones et les prérequis (#24, #27)
       -- Pas de fenêtre ici : à ADDON_LOADED, les add-ons chargés après nous (Diagnostic, qui donne sa loupe aux
       -- fenêtres du socle) ne le sont pas encore. PLAYER_ENTERING_WORLD applique le mode.
       if not veille then veille = true; C_Timer.After(VEILLE, veiller) end
