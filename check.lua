@@ -419,21 +419,7 @@ local vu = {}
 for i, z in ipairs(zs) do vu[i] = z.zone .. ":" .. z.niveau .. (z.ouverte and "" or "x") end
 assert(table.concat(vu, ",") == "148:10,40:9,12:1,10:20x", "zones : " .. table.concat(vu, ","))
 
--- Un perso de la Horde (Compagnie#35) : la vraie réserve du socle pour la Horde (AzerothCommune#112), mise en forme comme
--- le fait le socle (les champs lus ici). Ses zones de départ ouvertes, pas celles de l'Alliance ; une chaîne de la Horde.
-do
-  local socle = {}
-  assert(loadfile("AzerothCommune/QuetesReserve.lua"))("AzerothCommune", socle)
-  local HORDE = {}
-  for id, c in pairs(assert(loadstring(socle.quetesReserve.Horde))()) do
-    HORDE[id] = { zone = c[2], niveau_requis = c[4], suites = c[9] }
-  end
-  local ouvertes = {}
-  for _, z in ipairs(ns.zones(HORDE, 5)) do if z.ouverte then ouvertes[z.zone] = true end end
-  assert(ouvertes[14] and ouvertes[85] and ouvertes[215], "Horde : Durotar, Tirisfal, Mulgore ouvertes")
-  assert(not ouvertes[12] and not ouvertes[141], "Horde : ni Elwynn ni Teldrassil")
-  assert(ns.suite(HORDE, 4641)[1] == 788, "Horde : Votre place en ce monde, puis 788")
-end
+-- Un perso de la Horde (Compagnie#35) : en fin de fichier, avec le socle chargé par son adapter de test.
 
 -- Le contrôle des prérequis (#27), sur une base des quêtes fabriquée. Sombrivage (148) : le Bosquet des Anciens (952)
 -- demande Teldrassil (940), au bout d'une chaîne de 4 quêtes à Teldrassil (141) qui commence par La clairière enchantée.
@@ -1543,3 +1529,21 @@ assert(ns.fusionnerListe(vieux, "idA", { date = horloge + 200, membres = { { gui
   and vieux.db.compagnie == nil, "plus récente, sans moi : plus de Compagnie")
 
 print("Compagnie : états de la Compagnie OK")
+
+-- Un perso de la Horde (Compagnie#35) : la vraie réserve du socle (AzerothCommune#112), lue par sa question
+-- AzerothCommune.BaseDesQuetes() pour un perso de la Horde. Ses zones de départ ouvertes, pas celles de l'Alliance ; une chaîne
+-- de la Horde. En dernier : l'adapter du socle pose des bouchons de l'API du jeu, donc plus rien de pur n'est vérifié après.
+do
+  setmetatable(_G, nil)
+  UnitFactionGroup = function() return "Horde" end -- gardé par l'adapter (il ne pose que les bouchons absents)
+  local AC = dofile("AzerothCommune/tests/adaptateur/socle.lua")
+  AC.charger("QuetesReserve")
+  local HORDE = assert(AzerothCommune.BaseDesQuetes(), "la réserve de la Horde")
+  local ouvertes = {}
+  for _, z in ipairs(ns.zones(HORDE, 5)) do if z.ouverte then ouvertes[z.zone] = true end end
+  assert(ouvertes[14] and ouvertes[85] and ouvertes[215], "Horde : Durotar, Tirisfal, Mulgore ouvertes")
+  assert(not ouvertes[12] and not ouvertes[141], "Horde : ni Elwynn ni Teldrassil")
+  assert(ns.suite(HORDE, 4641)[1] == 788, "Horde : Votre place en ce monde, puis 788")
+  AC.verifier() -- la base des quêtes rendue n'a pas été touchée (lecture seule)
+  print("Compagnie : zones et chaîne d'un perso de la Horde, base des quêtes du socle OK")
+end
