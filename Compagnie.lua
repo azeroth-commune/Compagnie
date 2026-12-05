@@ -53,10 +53,10 @@ local function groupe()
   return t
 end
 
-local dessiner, monEtat -- plus bas
+local dessiner, monEtat, poster -- plus bas
 local jeu = {
   envoyer = function(texte)
-    if IsInGroup() then C_ChatInfo.SendAddonMessage(PREFIXE, texte, IsInRaid() and "RAID" or "PARTY") end
+    if IsInGroup() then poster(texte, IsInRaid() and "RAID" or "PARTY") end -- par le seau, comme les états
   end,
   dire = function(texte) print("|cffa78ffcCompagnie :|r " .. texte) end,
   proposer = function(p)
@@ -245,7 +245,7 @@ function monEtat()
 end
 
 ---------------------------------------------------------------------------------------------------
--- Transport des états : au groupe du jeu si un membre y est, en chuchotement aux membres connectés hors du groupe.
+-- Transport de tous les messages (états, et P/A/R… de Membres.lua par jeu.envoyer) : au groupe du jeu si un membre y est, en chuchotement aux membres connectés hors du groupe.
 -- Débit : 10 messages d'un coup au plus, puis un par seconde (la limite des messages d'add-on du client).
 local file, jetons, vu, vidage = {}, 10, nil, false
 local function vider()
@@ -260,7 +260,7 @@ local function vider()
   end
   if #file > 0 then vidage = true; C_Timer.After(1, vider) end
 end
-local function poster(texte, canal, cible)
+function poster(texte, canal, cible)
   -- file pleine (débit tenu longtemps) : refusé, l'état repartira (Etats.lua) ; 60 : un état de 14 morceaux à 4 membres
   if #file >= 60 then return false end
   file[#file + 1] = { texte = texte, canal = canal, cible = cible }
@@ -1779,6 +1779,17 @@ local function ramasse(message)
   end
 end
 
+-- Aiguillage des messages reçus : un verbe, un destinataire (les deux grammaires partagent le préfixe ; plus rien ne tient
+-- à l'ordre des essais). Le débit entrant est compté ici, pour tous les verbes. g : le groupe du jeu ; nil pour un
+-- chuchotement, qui ne porte que des états (Membres.lua n'écrit qu'au groupe). Un verbe inconnu est ignoré.
+local MEMBRES = { P = true, A = true, R = true, F = true, Q = true, X = true, I = true }
+local function aiguiller(de, texte, g)
+  local verbe = texte:match("^(%u);")
+  if not verbe or ns.tropDeMessages(e, de, GetTime()) then return end
+  if verbe == "E" or verbe == "D" then return ns.recevoirEtat(e, de, texte, reception) end
+  if g and MEMBRES[verbe] then return ns.recevoir(e, moi(), g, de, texte, jeu) end
+end
+
 local MONJOURNAL = { QUEST_LOG_UPDATE = true, QUEST_TURNED_IN = true, PLAYER_LEVEL_UP = true, UNIT_QUEST_LOG_CHANGED = true,
   BAG_UPDATE_COOLDOWN = true, HEARTHSTONE_BOUND = true, BAG_UPDATE_DELAYED = true } -- les sacs : le stock échangeable
 local cadre = CreateFrame("Frame", "CompagnieMessages")
@@ -1850,10 +1861,7 @@ cadre:SetScript("OnEvent", function(_, ev, a1, texte, canal, expediteur)
     if canal == "PARTY" or canal == "RAID" then
       local g = groupe()
       for _, p in ipairs(g) do
-        if p.nom == nom then
-          if ns.recevoirEtat(e, p.guid, texte, reception) then return end
-          return ns.recevoir(e, moi(), g, p.guid, texte, jeu)
-        end
+        if p.nom == nom then return aiguiller(p.guid, texte, g) end
       end
     elseif canal == "WHISPER" then
       local c = e.db.compagnie
@@ -1865,7 +1873,7 @@ cadre:SetScript("OnEvent", function(_, ev, a1, texte, canal, expediteur)
             redessiner()
             ns.signaler(e, true, envoi)
           end
-          return ns.recevoirEtat(e, m.guid, texte, reception)
+          return aiguiller(m.guid, texte)
         end
       end
     end
