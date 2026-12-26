@@ -529,8 +529,9 @@ local function basculerPersonnelle(id)
   ns.signaler(e, false, envoi)
   redessiner()
 end
-local function menuEcarter(owner, id, sansEcarter)
-  MenuUtil.CreateContextMenu(owner, function(_, root)
+-- papier : ouvert depuis notre fenêtre (l'arbre), au look du carnet ; depuis un suivi, posé sur l'écran, celui du jeu.
+local function menuEcarter(owner, id, sansEcarter, papier)
+  (papier and AC.MenuContextuel or MenuUtil.CreateContextMenu)(owner, function(_, root)
     root:CreateTitle(titre(id))
     if ecartee(id) then root:CreateButton("Remettre dans la Compagnie", function() decider(id, false) end) -- l'arbre (#33)
     elseif not sansEcarter then root:CreateButton("Écarter pour la Compagnie", function() proposerEcart(id) end) end
@@ -1305,9 +1306,9 @@ function dessiner()
 end
 
 local function bouton(f, texte, fn, largeur, nom)
-  local b = CreateFrame("Button", nom, f, "UIPanelButtonTemplate")
+  local b = AC.Bouton(f, nom)
   b:SetSize(largeur or 100, 22)
-  b:SetPoint("BOTTOMLEFT", 14, 12)
+  b:SetPoint("BOTTOMLEFT", 14, 14)
   b:SetText(texte)
   b:SetScript("OnClick", fn)
   return b
@@ -1315,30 +1316,19 @@ end
 
 -- Les onglets du bas, les mêmes sur les deux fenêtres (modèle : ns.onglets de Handshake) : chaque fenêtre retient sa
 -- taille ; l'onglet de l'autre fenêtre l'ouvre à la même place, et celle-ci se ferme.
-local function onglets(f)
-  f.Tabs = {}
-  for i, nom in ipairs({ "Chaînes", "Membres", "Écartées" }) do
-    local t = CreateFrame("Button", f:GetName() .. "Tab" .. i, f, "PanelTabButtonTemplate")
-    t:SetID(i)
-    t:SetText(nom)
-    t:SetScript("OnClick", function() ouvrir(i) end)
-    f.Tabs[i] = t
-  end
-  f.Tabs[1]:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 10, 2)
-  PanelTemplates_SetNumTabs(f, 3)
-end
+local function onglets(f) AC.Onglets(f, { "Chaînes", "Membres", "Écartées" }, function(i) ouvrir(i) end) end
 
 local function fenetreMembres()
   if CompagnieFrame then return CompagnieFrame end
-  local f = AC.Fenetre("CompagnieFrame", "Compagnie", 400, 230)
+  local f = AC.Fenetre("CompagnieFrame", "Compagnie", 400, 240)
   panneaux = {}
   for i = 1, 2 do panneaux[i] = CreateFrame("Frame", nil, f); panneaux[i]:SetAllPoints() end
   local largeur
-  tableau, largeur = AC.Tableau(panneaux[1], COLONNES, { name = "membres", bottom = 44 })
+  tableau, largeur = AC.Tableau(panneaux[1], COLONNES, { name = "membres", top = 44, bottom = 46 })
   f:SetWidth(largeur + 50)
-  vide = panneaux[1]:CreateFontString("CompagnieVide", "OVERLAY", "GameFontHighlight")
-  vide:SetPoint("TOPLEFT", 14, -70)
-  vide:SetPoint("TOPRIGHT", -14, -70)
+  vide = AC.Texte(panneaux[1], "CarnetTexte", "OVERLAY", "CompagnieVide")
+  vide:SetPoint("TOPLEFT", 16, -76)
+  vide:SetPoint("TOPRIGHT", -16, -76)
   vide:SetJustifyH("LEFT")
   vide:SetText("Pas de Compagnie. Dans un groupe du jeu, « Fonder » la propose à chaque personnage du groupe ; " ..
     "elle a de 2 à 5 membres.")
@@ -1346,11 +1336,11 @@ local function fenetreMembres()
   boutonQuitter = bouton(panneaux[1], "Quitter", function() ns.quitter(e, jeu) end)
   boutonMode = bouton(f, "Mode Compagnie", basculerMode, 170, "CompagnieModeBouton")
   boutonMode:ClearAllPoints()
-  boutonMode:SetPoint("BOTTOMRIGHT", -14, 12)
-  tableauEcartees = AC.Tableau(panneaux[2], COLONNES_ECARTEES, { name = "ecartees", bottom = 44 })
-  videEcartees = panneaux[2]:CreateFontString("CompagnieEcarteesVide", "OVERLAY", "GameFontHighlight")
-  videEcartees:SetPoint("TOPLEFT", 14, -70)
-  videEcartees:SetPoint("TOPRIGHT", -14, -70)
+  boutonMode:SetPoint("BOTTOMRIGHT", -24, 14)
+  tableauEcartees = AC.Tableau(panneaux[2], COLONNES_ECARTEES, { name = "ecartees", top = 44, bottom = 46 })
+  videEcartees = AC.Texte(panneaux[2], "CarnetTexte", "OVERLAY", "CompagnieEcarteesVide")
+  videEcartees:SetPoint("TOPLEFT", 16, -76)
+  videEcartees:SetPoint("TOPRIGHT", -16, -76)
   videEcartees:SetJustifyH("LEFT")
   videEcartees:SetText("Aucune quête écartée. Pour écarter une quête : clic droit sur elle dans le suivi, la liste " ..
     "À faire ou l'onglet Chaînes.")
@@ -1366,9 +1356,8 @@ end
 -- choisie, le message le dit (pas de toile vide).
 local dessinerChaines -- plus bas
 local arbreChaines, zoneDessinee, aControler, deplies = nil, nil, {}, {} -- deplies : les chaînes repliées que j'ai dépliées (local, jamais envoyé)
-local COULEURS = { faite = { 0.35, 0.80, 0.45 }, aRendre = { 0.35, 0.80, 0.45 }, enCours = { 0.35, 0.60, 1.00 },
-  disponible = { 1.00, 0.82, 0.00 }, verrouillee = { 0.40, 0.40, 0.40 }, niveau = { 0.90, 0.30, 0.30 },
-  ecartee = { 0.45, 0.45, 0.45 } }
+local COULEURS = { faite = "olive", aRendre = "olive", enCours = "bleu", disponible = "ambre", verrouillee = "taupe",
+  niveau = "rouge", ecartee = "taupe" }
 local ALPHA = { faite = 0.5, verrouillee = 0.65, ecartee = 0.6 }
 local LIBELLES = { faite = "Faite", aRendre = "À rendre", disponible = "Disponible", verrouillee = "Verrouillée", ecartee = "Écartée" }
 local function etatCase(n)
@@ -1425,52 +1414,42 @@ local function bulleCase(c)
 end
 local function caseChaine(n, c)
   if not c then
-    c = CreateFrame("Button", nil, arbreChaines.toile, "InsetFrameTemplate")
-    c:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    c = AC.Carte(arbreChaines.toile, { genre = "Button" })
     c:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    c.accent = c:CreateTexture(nil, "ARTWORK")
-    c.accent:SetPoint("TOPLEFT", 1, -1)
-    c.accent:SetPoint("BOTTOMLEFT", 1, 1)
-    c.accent:SetWidth(3)
-    c.nom = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    c.nom:SetPoint("TOPLEFT", 10, -7)
+    c.nom = AC.Texte(c)
+    c.nom:SetPoint("TOPLEFT", 12, -7)
     c.nom:SetPoint("RIGHT", -8, 0)
     c.nom:SetJustifyH("LEFT")
     c.nom:SetWordWrap(false)
-    c.sous = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    c.sous:SetPoint("TOPLEFT", 10, -23)
+    c.sous = AC.Texte(c, "CarnetMentionPetite")
+    c.sous:SetPoint("TOPLEFT", 12, -22)
     c.sous:SetPoint("RIGHT", -8, 0)
     c.sous:SetJustifyH("LEFT")
     c.sous:SetWordWrap(false)
     c.barre = c:CreateTexture(nil, "OVERLAY") -- écartée : le nom barré
-    c.barre:SetColorTexture(0.9, 0.3, 0.3, 0.9)
+    c.barre:SetColorTexture(AC.Couleur("rouge"))
     c.barre:SetHeight(1)
     c.barre:SetPoint("LEFT", c.nom, "LEFT", 0, 0)
-    c.cercle = CreateFrame("Frame", nil, c, "BackdropTemplate") -- disponible : cerclée
-    c.cercle:SetAllPoints()
-    c.cercle:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 2 })
-    c.cercle:SetBackdropBorderColor(1, 0.82, 0, 0.9)
-    c.marque = c:CreateTexture(nil, "OVERLAY") -- inégale : une pastille, la bulle dit qui
-    c.marque:SetSize(8, 8)
-    c.marque:SetPoint("TOPRIGHT", -5, -5)
-    c.marque:SetColorTexture(1, 0.5, 0.15)
+    c.marque = AC.Signe(c, "rond", 8, "brique", "OVERLAY") -- inégale : un point, la bulle dit qui
+    c.marque:SetPoint("TOPRIGHT", -6, -6)
     c:SetScript("OnClick", function(self, b)
       local n = self.n
-      if b == "RightButton" then return not n.repliee and menuEcarter(self, n.quete) end
+      if b == "RightButton" then return not n.repliee and menuEcarter(self, n.quete, nil, true) end
       if n.repliee or n.repliable then deplies[n.band] = n.repliee or nil; dessinerChaines() end
     end)
     c:SetScript("OnEnter", bulleCase)
     c:SetScript("OnLeave", function() GameTooltip:Hide() end)
   end
   c.n = n
-  local k = COULEURS[n.etat] or COULEURS.verrouillee -- un état inconnu : terne (COULEURS.neutre n'existe pas)
-  c.accent:SetColorTexture(k[1], k[2], k[3], 0.9)
+  local disponible = n.etat == "disponible" -- à prendre : la carte en ambre
+  c:Lisere(COULEURS[n.etat] or COULEURS.verrouillee) -- un état inconnu : terne (COULEURS.neutre n'existe pas)
+  c:Fond(disponible and "ambre_pale" or "carte")
+  c:Bord(disponible and "ambre" or "trait")
   c.nom:SetText(n.repliee and ("%s%s — %d quête%s"):format(n.etat == "faite" and "|TInterface\\RaidFrame\\ReadyCheck-Ready:0|t " or "",
     titre(n.quete), n.n, n.n > 1 and "s" or "") or titre(n.quete))
   c.sous:SetText(etatCase(n))
   c.barre:SetShown(n.etat == "ecartee")
   c.barre:SetWidth(math.min(c.nom:GetStringWidth(), 170))
-  c.cercle:SetShown(n.etat == "disponible")
   c.marque:SetShown(n.inegale ~= nil)
   c:SetAlpha(ALPHA[n.etat] or 1)
   return c
@@ -1485,8 +1464,7 @@ function dessinerChaines(memes)
   local a = memes and dernier
     or arbreChaines and e.db.compagnie and zc and ns.arbreDesChaines(membresDuJeu(), e.db.ecartees, base(), zc.zone, deplies)
   dernier = a or nil
-  local msg = not arbreChaines and "L'onglet Chaînes demande une version plus récente d'Azeroth Commune (l'Arbre) : mets le socle à jour."
-    or not e.db.compagnie and "Pas de Compagnie : fonde-la dans l'onglet Membres."
+  local msg = not e.db.compagnie and "Pas de Compagnie : fonde-la dans l'onglet Membres."
     or not zc and "Choisis la zone de la Compagnie dans le suivi."
     or #a.cases == 0 and "Aucune quête de " .. nomZone(zc.zone) .. " dans la base des quêtes." or nil
   CompagnieChainesMessage:SetText(msg or "")
@@ -1516,14 +1494,14 @@ end
 
 local function fenetreChaines()
   if CompagnieChainesFrame then return CompagnieChainesFrame end
-  local f = AC.Fenetre("CompagnieChainesFrame", "Compagnie", 720, 420)
-  local m = f:CreateFontString("CompagnieChainesMessage", "OVERLAY", "GameFontHighlight")
+  local f = AC.Fenetre("CompagnieChainesFrame", "Compagnie", 720, 430)
+  local m = AC.Texte(f, "CarnetTexte", "OVERLAY", "CompagnieChainesMessage")
   m:SetPoint("TOPLEFT", 20, -70)
   m:SetPoint("TOPRIGHT", -20, -70)
   m:SetJustifyH("LEFT")
   if AC.Arbre then
     arbreChaines = AC.Arbre(f, { case = caseChaine })
-    arbreChaines.zone:SetPoint("TOPLEFT", 12, -28)
+    arbreChaines.zone:SetPoint("TOPLEFT", 12, -40)
     arbreChaines.zone:SetPoint("BOTTOMRIGHT", -12, 12)
   end
   onglets(f)
@@ -1536,6 +1514,7 @@ end
 -- Ouvrir la fenêtre de la Compagnie sur l'onglet vue (1 Chaînes, 2 Membres, 3 Écartées) ; sans vue : Chaînes, ou Membres
 -- sans Compagnie (Fonder). L'autre fenêtre, ouverte, cède sa place.
 function ouvrir(vue)
+  if not AC.Bouton then return print("Compagnie : cette version demande un Azeroth Commune plus récent, mets-le à jour.") end
   vue = vue or (e.db.compagnie and 1 or 2)
   local f = vue == 1 and fenetreChaines() or fenetreMembres()
   local autre = vue == 1 and CompagnieFrame or CompagnieChainesFrame
