@@ -529,8 +529,9 @@ local function basculerPersonnelle(id)
   ns.signaler(e, false, envoi)
   redessiner()
 end
-local function menuEcarter(owner, id, sansEcarter)
-  MenuUtil.CreateContextMenu(owner, function(_, root)
+-- papier : ouvert depuis notre fenêtre (l'arbre), au look du carnet ; depuis un suivi, posé sur l'écran, celui du jeu.
+local function menuEcarter(owner, id, sansEcarter, papier)
+  (papier and AC.MenuContextuel or MenuUtil.CreateContextMenu)(owner, function(_, root)
     root:CreateTitle(titre(id))
     if ecartee(id) then root:CreateButton("Remettre dans la Compagnie", function() decider(id, false) end) -- l'arbre (#33)
     elseif not sansEcarter then root:CreateButton("Écarter pour la Compagnie", function() proposerEcart(id) end) end
@@ -1433,7 +1434,7 @@ local function caseChaine(n, c)
     c.marque:SetPoint("TOPRIGHT", -6, -6)
     c:SetScript("OnClick", function(self, b)
       local n = self.n
-      if b == "RightButton" then return not n.repliee and menuEcarter(self, n.quete) end
+      if b == "RightButton" then return not n.repliee and menuEcarter(self, n.quete, nil, true) end
       if n.repliee or n.repliable then deplies[n.band] = n.repliee or nil; dessinerChaines() end
     end)
     c:SetScript("OnEnter", bulleCase)
@@ -1463,8 +1464,7 @@ function dessinerChaines(memes)
   local a = memes and dernier
     or arbreChaines and e.db.compagnie and zc and ns.arbreDesChaines(membresDuJeu(), e.db.ecartees, base(), zc.zone, deplies)
   dernier = a or nil
-  local msg = not arbreChaines and "L'onglet Chaînes demande une version plus récente d'Azeroth Commune (l'Arbre) : mets le socle à jour."
-    or not e.db.compagnie and "Pas de Compagnie : fonde-la dans l'onglet Membres."
+  local msg = not e.db.compagnie and "Pas de Compagnie : fonde-la dans l'onglet Membres."
     or not zc and "Choisis la zone de la Compagnie dans le suivi."
     or #a.cases == 0 and "Aucune quête de " .. nomZone(zc.zone) .. " dans la base des quêtes." or nil
   CompagnieChainesMessage:SetText(msg or "")
@@ -1514,6 +1514,7 @@ end
 -- Ouvrir la fenêtre de la Compagnie sur l'onglet vue (1 Chaînes, 2 Membres, 3 Écartées) ; sans vue : Chaînes, ou Membres
 -- sans Compagnie (Fonder). L'autre fenêtre, ouverte, cède sa place.
 function ouvrir(vue)
+  if not AC.Bouton then return print("Compagnie : cette version demande un Azeroth Commune plus récent, mets-le à jour.") end
   vue = vue or (e.db.compagnie and 1 or 2)
   local f = vue == 1 and fenetreChaines() or fenetreMembres()
   local autre = vue == 1 and CompagnieFrame or CompagnieChainesFrame
